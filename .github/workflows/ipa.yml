@@ -1,0 +1,46 @@
+name: Build IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -project Userland.xcodeproj -scheme Userland -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Userland.app Payload/
+          zip -qry Userland.ipa Payload
+          ls -la Userland.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Userland-ipa
+          path: ios/Userland.ipa
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Userland (unsigned IPA)
+          body: |
+            Unsigned Userland IPA. Install with AltStore / SideStore / Sideloadly on your own iPhone.
+            It wraps https://userland-liard.vercel.app and always shows the latest version.
+          files: ios/Userland.ipa
+          fail_on_unmatched_files: true
